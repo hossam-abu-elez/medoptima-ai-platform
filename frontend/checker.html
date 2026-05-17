@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MedOptima — Symptom Checker</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  </head>
+  <body>
+    <div id="sidebar" class="sidebar"></div>
+    <div class="main-content">
+      <div id="topbar" class="topbar"></div>
+      <div
+        class="page-body"
+        style="
+          display: grid;
+          grid-template-columns: 330px 1fr;
+          gap: 14px;
+          align-items: start;
+        "
+      >
+        <!-- INPUT -->
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 8px">
+              <div class="card-title">
+                <div class="card-icon ci-c">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                </div>
+                Patient Info
+              </div>
+            </div>
+            <div class="grid-2" style="gap: 7px">
+              <div class="form-group">
+                <label class="form-label">Patient ID</label
+                ><input id="pid" value="PT-NEW" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Budget $/mo</label
+                ><input id="budget" type="number" value="300" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 7px">
+              <div class="card-title">
+                <div class="card-icon ci-v">
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"
+                    />
+                  </svg>
+                </div>
+                Symptoms
+                <span id="sym-count" style="font-size: 10px; color: var(--txt2)"
+                  >(0 selected)</span
+                >
+              </div>
+            </div>
+            <div
+              class="card"
+              style="
+                margin-bottom: 7px;
+                background: var(--cyanBg);
+                border-color: var(--cyanBdr);
+                padding: 7px 10px;
+              "
+            >
+              <div style="font-size: 10px; color: var(--cyan2)">
+                📊 <strong style="color: var(--cyan)">Kaggle Dataset</strong>:
+                117 real clinical symptoms from disease-symptom dataset. Select
+                what you observe in the patient.
+              </div>
+            </div>
+            <div class="search-wrap" style="margin-bottom: 7px">
+              <svg viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35" /></svg
+              ><input
+                type="text"
+                id="sym-search"
+                placeholder="Search Kaggle symptoms..."
+                oninput="filterSym(this.value)"
+              />
+            </div>
+            <div
+              style="
+                display: flex;
+                gap: 4px;
+                flex-wrap: wrap;
+                margin-bottom: 7px;
+              "
+              id="cat-row"
+            ></div>
+            <div
+              id="sym-grid"
+              style="
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 3px;
+                max-height: 320px;
+                overflow-y: auto;
+              "
+            ></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 7px">
+              <div class="card-title">
+                <div class="card-icon ci-v">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                  </svg>
+                </div>
+                NN Weight
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 9px">
+              <span
+                style="
+                  font-size: 10px;
+                  color: var(--txt2);
+                  font-family: var(--mono);
+                  width: 60px;
+                "
+                >NN Weight</span
+              >
+              <input
+                type="range"
+                min="50"
+                max="95"
+                value="75"
+                id="nnw"
+                oninput="
+                  document.getElementById('nnwv').textContent = this.value + '%'
+                "
+                style="flex: 1"
+              />
+              <span
+                id="nnwv"
+                style="
+                  font-family: var(--mono);
+                  color: var(--cyan);
+                  font-size: 11px;
+                  width: 32px;
+                  text-align: right;
+                "
+                >75%</span
+              >
+            </div>
+            <div style="font-size: 9px; color: var(--txt3); margin-top: 5px">
+              Dynamic: α = 0.10 + (1−confidence)×0.50
+            </div>
+          </div>
+
+          <button
+            class="btn btn-primary"
+            id="run-btn"
+            onclick="runAnalysis()"
+            style="width: 100%; padding: 11px; font-size: 13px"
+          >
+            <svg viewBox="0 0 24 24" style="width: 13px; height: 13px">
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+            Run Neural Analysis
+          </button>
+        </div>
+
+        <!-- RESULTS -->
+        <div id="results-panel">
+          <div class="empty-state card">
+            <div class="empty-ring">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v4l3 3" />
+              </svg>
+            </div>
+            <div style="font-size: 13px; font-weight: 600; color: var(--txt2)">
+              Kaggle Neural Engine Idle
+            </div>
+            <div
+              style="
+                font-size: 11px;
+                max-width: 280px;
+                line-height: 1.7;
+                color: var(--txt3);
+              "
+            >
+              Select symptoms from the Kaggle disease-symptom dataset and run
+              the full AI pipeline:<br />KBS (35 rules) + NN (99.46% acc) + GA
+              optimizer
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="toast-container" class="toast-container"></div>
+    <script src="/js/app.js"></script>
+    <script>
+      buildTopbar(
+        t("Symptom Checker", "فاحص الأعراض"),
+        "Kaggle NN (99.46% test accuracy) · KBS 35 rules · GA optimizer",
+      );
+
+      let allSyms = [],
+        selSyms = new Set(),
+        probChart = null;
+
+      // Symptom categories (inferred from names)
+      function getCategory(sym) {
+        const cats = {
+          skin: [
+            "itching",
+            "skin_rash",
+            "nodal_skin_eruptions",
+            "dischromic_patches",
+            "yellowish_skin",
+            "red_spots_over_body",
+            "blister",
+            "yellow_crust_ooze",
+            "pus_filled_pimples",
+            "blackheads",
+            "skin_peeling",
+            "silver_like_dusting",
+            "small_dents_in_nails",
+            "inflammatory_nails",
+            "scurring",
+            "bruising",
+          ],
+          gastro: [
+            "stomach_pain",
+            "acidity",
+            "ulcers_on_tongue",
+            "vomiting",
+            "passage_of_gases",
+            "internal_itching",
+            "abdominal_pain",
+            "belly_pain",
+            "diarrhoea",
+            "constipation",
+            "nausea",
+            "loss_of_appetite",
+            "dehydration",
+            "sunken_eyes",
+            "swelling_of_stomach",
+            "distention_of_abdomen",
+            "fluid_overload",
+            "pain_during_bowel_movements",
+            "pain_in_anal_region",
+            "bloody_stool",
+            "irritation_in_anus",
+          ],
+          cardiac: [
+            "chest_pain",
+            "breathlessness",
+            "fast_heart_rate",
+            "sweating",
+            "palpitations",
+            "swollen_blood_vessels",
+            "swollen_legs",
+          ],
+          neuro: [
+            "headache",
+            "dizziness",
+            "loss_of_balance",
+            "lack_of_concentration",
+            "altered_sensorium",
+            "weakness_in_limbs",
+            "visual_disturbances",
+            "blurred_and_distorted_vision",
+            "slurred_speech",
+            "spinning_movements",
+            "unsteadiness",
+            "stiff_neck",
+          ],
+          general: [
+            "fatigue",
+            "weight_loss",
+            "restlessness",
+            "lethargy",
+            "high_fever",
+            "mild_fever",
+            "malaise",
+            "chills",
+            "shivering",
+            "weakness_in_limbs",
+            "muscle_pain",
+            "muscle_wasting",
+            "cramps",
+            "obesity",
+            "weight_gain",
+            "mood_swings",
+            "anxiety",
+            "depression",
+            "irritability",
+            "family_history",
+            "extra_marital_contacts",
+            "history_of_alcohol_consumption",
+            "receiving_blood_transfusion",
+          ],
+          eye: ["watering_from_eyes", "redness_of_eyes"],
+          liver: [
+            "dark_urine",
+            "yellow_urine",
+            "yellowish_skin",
+            "yellowing_of_eyes",
+            "abdominal_pain",
+          ],
+          resp: [
+            "cough",
+            "phlegm",
+            "mucoid_sputum",
+            "rusty_sputum",
+            "blood_in_sputum",
+            "throat_irritation",
+            "sinus_pressure",
+            "runny_nose",
+            "congestion",
+            "patches_in_throat",
+          ],
+          musculo: [
+            "joint_pain",
+            "neck_pain",
+            "back_pain",
+            "knee_pain",
+            "hip_joint_pain",
+            "swelling_joints",
+            "painful_walking",
+            "movement_stiffness",
+            "muscle_weakness",
+          ],
+          urinary: [
+            "polyuria",
+            "burning_micturition",
+            "spotting_urination",
+            "bladder_discomfort",
+            "foul_smell_of_urine",
+            "continuous_feel_of_urine",
+          ],
+          endo: [
+            "irregular_sugar_level",
+            "excessive_hunger",
+            "increased_appetite",
+            "cold_hands_and_feets",
+            "puffy_face_and_eyes",
+            "enlarged_thyroid",
+            "brittle_nails",
+            "swelled_lymph_nodes",
+            "abnormal_menstruation",
+          ],
+        };
+        for (const [cat, syms] of Object.entries(cats)) {
+          if (syms.includes(sym)) return cat;
+        }
+        return "other";
+      }
+      const CAT_LABELS = {
+        skin: "Skin",
+        gastro: "GI",
+        cardiac: "Cardiac",
+        neuro: "Neuro",
+        general: "General",
+        eye: "Eye",
+        liver: "Liver",
+        resp: "Resp",
+        musculo: "Musculo",
+        urinary: "Urinary",
+        endo: "Endo",
+        other: "Other",
+      };
+      let currentCat = "All";
+
+      async function init() {
+        allSyms = await API.get("/api/symptoms");
+
+        // Category buttons
+        const cats = ["All", ...Object.keys(CAT_LABELS)];
+        document.getElementById("cat-row").innerHTML = cats
+          .map(
+            (c) => `
+  <button onclick="filterCat(this,'${c}')" class="btn btn-ghost btn-sm" style="font-size:9px;padding:3px 7px;${c === "All" ? "border-color:var(--cyanBdr);color:var(--cyan);background:var(--cyanBg)" : ""}">${c === "All" ? "All" : CAT_LABELS[c] || c}</button>`,
+          )
+          .join("");
+
+        renderSyms(allSyms);
+
+        // Pre-select demo symptoms (Diabetes pattern from Kaggle)
+        [
+          "polyuria",
+          "fatigue",
+          "weight_loss",
+          "excessive_hunger",
+          "blurred_and_distorted_vision",
+          "increased_appetite",
+        ].forEach((id) => {
+          selSyms.add(id);
+          updateCount();
+          const el = document.getElementById("sy-" + id);
+          if (el) el.classList.add("on");
+        });
+      }
+
+      function filterCat(btn, cat) {
+        currentCat = cat;
+        document.querySelectorAll("#cat-row button").forEach((b) => {
+          b.style.cssText = "font-size:9px;padding:3px 7px";
+          b.className = "btn btn-ghost btn-sm";
+        });
+        btn.style.cssText =
+          "font-size:9px;padding:3px 7px;border-color:var(--cyanBdr);color:var(--cyan);background:var(--cyanBg)";
+        filterSym(document.getElementById("sym-search").value);
+      }
+
+      function filterSym(q) {
+        const filtered = allSyms.filter(
+          (s) =>
+            (currentCat === "All" || getCategory(s.id) === currentCat) &&
+            (!q ||
+              s.label.toLowerCase().includes(q.toLowerCase()) ||
+              s.id.includes(q.toLowerCase())),
+        );
+        renderSyms(filtered);
+      }
+
+      function renderSyms(syms) {
+        document.getElementById("sym-grid").innerHTML = syms
+          .map(
+            (s) => `
+  <div class="sym-item${selSyms.has(s.id) ? " on" : ""}" id="sy-${s.id}" onclick="togSym('${s.id}')">
+    <div class="sym-check"><svg viewBox="0 0 10 8"><polyline points="1,4 3.5,7 9,1"/></svg></div>
+    <span class="sym-label">${s.label}</span>
+  </div>`,
+          )
+          .join("");
+      }
+      function togSym(id) {
+        selSyms.has(id) ? selSyms.delete(id) : selSyms.add(id);
+        document
+          .getElementById("sy-" + id)
+          ?.classList.toggle("on", selSyms.has(id));
+        updateCount();
+      }
+      function updateCount() {
+        document.getElementById("sym-count").textContent =
+          `(${selSyms.size} selected)`;
+      }
+
+      async function runAnalysis() {
+        if (selSyms.size === 0)
+          return showToast("Select at least one symptom", "warn", "amber");
+        const btn = document.getElementById("run-btn");
+        btn.classList.add("loading");
+        btn.disabled = true;
+        try {
+          const r = await API.post("/api/analyze", {
+            symptoms: [...selSyms],
+            budget: parseInt(document.getElementById("budget").value) || 300,
+          });
+          renderResults(r);
+        } catch (e) {
+          showToast(e.message, "error");
+        } finally {
+          btn.classList.remove("loading");
+          btn.disabled = false;
+        }
+      }
+
+      const COLS = [
+        "#00d4f0",
+        "#8b5cf6",
+        "#10e8a0",
+        "#f59e0b",
+        "#f43f5e",
+        "#06b6d4",
+        "#a855f7",
+        "#ec4899",
+        "#fb923c",
+        "#34d399",
+      ];
+      const RISK_COLORS = {
+        Low: "var(--green)",
+        Medium: "var(--amber)",
+        High: "var(--red)",
+        Critical: "var(--red)",
+      };
+
+      function renderResults(r) {
+        const top = r.primary_diagnosis,
+          nn = r.neural_network,
+          risk = r.triage;
+        if (probChart) {
+          probChart.destroy();
+          probChart = null;
+        }
+
+        document.getElementById("results-panel").innerHTML = `
+  <!-- Triage -->
+  <div class="card accent mb-16 fade-in">
+    <div class="flex-between mb-12">
+      <div class="card-title"><div class="card-icon ci-c"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>Triage Assessment</div>
+      <span class="badge badge-${risk.color === "green" ? "green" : risk.color === "yellow" ? "amber" : "red"}" style="font-size:11px;padding:4px 12px">${risk.risk} Risk</span>
+    </div>
+    <div style="height:5px;background:var(--s3);border-radius:3px;overflow:hidden;margin-bottom:10px">
+      <div style="height:100%;width:${top.probability}%;background:${RISK_COLORS[risk.risk]};border-radius:3px;transition:width 1.2s"></div>
+    </div>
+    <div style="display:flex;gap:16px;font-size:11px;color:var(--txt2)">
+      <span>Symptoms: <strong style="color:var(--txt)">${selSyms.size} selected</strong></span>
+      <span>Primary: <strong style="color:var(--cyan)">${top.name}</strong></span>
+      <span>Confidence: <strong style="color:var(--cyan);font-family:var(--mono)">${top.probability}%</strong></span>
+    </div>
+  </div>
+
+  <!-- Symptom Analysis -->
+  <div class="card mb-16 fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-g"><svg viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg></div>Kaggle Symptom Analysis — ${top.name}</div></div>
+    <div class="grid-2" style="gap:10px">
+      <div>
+        <div style="font-size:9px;color:var(--green);font-weight:600;margin-bottom:6px;text-transform:uppercase">✓ Matched to Disease (${(r.symptom_analysis?.matched_to_disease || []).length})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${(r.symptom_analysis?.matched_to_disease || []).map((s) => `<span style="padding:2px 7px;border-radius:5px;font-size:9px;font-family:var(--mono);background:var(--greenBg);color:var(--green);border:1px solid var(--greenBdr)">${s.replace(/_/g, " ")}</span>`).join("") || '<span style="font-size:10px;color:var(--txt3)">None</span>'}</div>
+      </div>
+      <div>
+        <div style="font-size:9px;color:var(--amber);font-weight:600;margin-bottom:6px;text-transform:uppercase">⚠ Common Missing Symptoms (${(r.symptom_analysis?.missing_from_disease || []).length})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${(r.symptom_analysis?.missing_from_disease || []).map((s) => `<span style="padding:2px 7px;border-radius:5px;font-size:9px;font-family:var(--mono);background:var(--amberBg);color:var(--amber)">${s.replace(/_/g, " ")}</span>`).join("") || '<span style="font-size:10px;color:var(--txt3)">None</span>'}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NN + Chart -->
+  <div class="grid-2 mb-16">
+    <div class="card fade-in">
+      <div class="card-header"><div class="card-title"><div class="card-icon ci-v"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="18" r="2"/><path d="M6 7l4 3.5M14 13.5l4 3.5M6 17l4-3.5M14 10.5l4-3.5"/></svg></div>Neural Network</div><span style="font-size:9px;color:var(--txt3)">Kaggle-trained</span></div>
+      <div id="nn-vis" style="overflow-x:auto;padding:8px 0"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px">
+        <div style="background:var(--bg3);border-radius:7px;padding:8px;text-align:center"><div style="font-size:19px;font-weight:700;font-family:var(--mono);color:var(--cyan)">${nn.confidence}%</div><div style="font-size:9px;color:var(--txt3)">Confidence</div></div>
+        <div style="background:var(--bg3);border-radius:7px;padding:8px;text-align:center"><div style="font-size:19px;font-weight:700;font-family:var(--mono);color:var(--violet)">${nn.entropy}</div><div style="font-size:9px;color:var(--txt3)">Entropy</div></div>
+        <div style="background:var(--bg3);border-radius:7px;padding:8px;text-align:center"><div style="font-size:19px;font-weight:700;font-family:var(--mono);color:var(--green)">99.46%</div><div style="font-size:9px;color:var(--txt3)">Test Accuracy</div></div>
+        <div style="background:var(--bg3);border-radius:7px;padding:8px;text-align:center"><div style="font-size:19px;font-weight:700;font-family:var(--mono);color:var(--amber)">${nn.alpha_fusion}</div><div style="font-size:9px;color:var(--txt3)">α fusion</div></div>
+      </div>
+    </div>
+    <div class="card fade-in">
+      <div class="card-header"><div class="card-title"><div class="card-icon ci-c"><svg viewBox="0 0 24 24"><path d="M2 20h20M6 9l6-6 6 6M12 3v17"/></svg></div>Probability Distribution</div></div>
+      <div style="position:relative;height:185px"><canvas id="prob-chart" aria-label="Disease probability bar chart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Differential -->
+  <div class="card mb-16 fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-c"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18"/></svg></div>Differential Diagnosis — Top 10</div><span style="font-size:9px;color:var(--txt3)">NN+KBS fused · ${nn.nn_weight_pct}% NN weight</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px">
+      ${r.differential
+        .map(
+          (d, i) => `<div class="diag-row${i === 0 ? " top" : ""}">
+        <div class="diag-rank">${i + 1}</div>
+        <div class="diag-name">${d.name}</div>
+        <div style="width:75px"><div class="prob-bar"><div class="prob-fill" style="width:${d.probability}%;background:${COLS[i % COLS.length]}"></div></div></div>
+        <div class="diag-pct">${d.probability}%</div>
+      </div>`,
+        )
+        .join("")}
+    </div>
+  </div>
+
+  <!-- Fusion -->
+  <div class="card mb-16 fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-v"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>Dynamic Fusion: α = 0.10 + (1−${(nn.confidence / 100).toFixed(2)})×0.50 = ${nn.alpha_fusion}</div></div>
+    <div style="display:grid;grid-template-columns:1fr 24px 1fr 24px 1fr;gap:7px;align-items:center">
+      <div style="background:var(--bg3);border-radius:8px;padding:9px;text-align:center"><div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--txt2)">${r.differential[0]?.kbs_prob || 0}%</div><div style="font-size:9px;color:var(--txt3);margin-top:3px">KBS Rules<br>${nn.kbs_weight_pct}% weight</div></div>
+      <div style="text-align:center;color:var(--txt3)">+</div>
+      <div style="background:var(--cyanBg);border:1px solid var(--cyanBdr);border-radius:8px;padding:9px;text-align:center"><div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--cyan)">${r.differential[0]?.nn_prob || 0}%</div><div style="font-size:9px;color:var(--cyan2);margin-top:3px">Neural Net<br>${nn.nn_weight_pct}% weight</div></div>
+      <div style="text-align:center;color:var(--txt3)">=</div>
+      <div style="background:var(--greenBg);border:1px solid var(--greenBdr);border-radius:8px;padding:9px;text-align:center"><div style="font-size:20px;font-weight:700;font-family:var(--mono);color:var(--green)">${top.probability}%</div><div style="font-size:9px;color:var(--green);margin-top:3px">${top.name.slice(0, 16)}<br>Fused</div></div>
+    </div>
+  </div>
+
+  <!-- KBS Rules -->
+  <div class="card mb-16 fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-a"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div>KBS Fired Rules <span style="color:var(--txt3);font-size:10px">(${r.kbs.rules_count} matched)</span></div></div>
+    <div style="display:flex;flex-direction:column;gap:5px">
+      ${
+        (r.kbs.fired_rules || [])
+          .slice(0, 5)
+          .map(
+            (rule) => `
+      <div style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;background:var(--bg3);border-radius:var(--radius);border-left:2px solid var(--violet)">
+        <span style="flex-shrink:0;background:var(--violetBg);color:var(--violet);font-size:9px;font-weight:600;padding:2px 6px;border-radius:4px;font-family:var(--mono);margin-top:1px">${rule.id}</span>
+        <div style="flex:1">
+          <div style="font-size:11px;color:var(--txt2)">${rule.explanation}</div>
+          <div style="font-size:9px;color:var(--txt3);margin-top:3px">Matched: ${(
+            rule.matched_symptoms || []
+          )
+            .slice(0, 4)
+            .map((s) => s.replace(/_/g, " "))
+            .join(", ")} · ratio: ${(rule.match_ratio * 100).toFixed(0)}%</div>
+        </div>
+      </div>`,
+          )
+          .join("") ||
+        '<div style="font-size:11px;color:var(--txt3);padding:8px">No strong rule matches — NN dominant.</div>'
+      }
+    </div>
+  </div>
+
+  <!-- Treatment Plans -->
+  <div class="card mb-16 fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-g"><svg viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg></div>GA Treatment Plans — ${top.name}</div><span style="font-size:9px;color:var(--txt3)">Budget: $${document.getElementById("budget").value}/mo</span></div>
+    <div style="display:flex;flex-direction:column;gap:7px">
+      ${r.treatment.plans
+        .map(
+          (p, i) => `
+      <div style="border:1px solid ${i === 0 ? "var(--greenBdr)" : "var(--bdr)"};border-radius:var(--radius);overflow:hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:${i === 0 ? "var(--greenBg)" : "var(--s3)"}">
+          <div style="font-size:11px;font-weight:600;color:${i === 0 ? "var(--green)" : "var(--txt)"}">${p.label}</div>
+          <span class="badge badge-${i === 0 ? "green" : i === 1 ? "amber" : "violet"}">${p.badge}</span>
+        </div>
+        <div style="padding:9px 12px;display:flex;flex-direction:column;gap:7px">
+          <div style="display:flex;flex-wrap:wrap;gap:4px">${p.drugs.map((d) => `<span style="padding:2px 8px;border-radius:4px;font-size:9px;font-family:var(--mono);background:var(--bg3);border:1px solid var(--bdr);color:var(--txt2)">${d.name} <span style="color:var(--txt3)">[${d.class}]</span></span>`).join("")}</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">
+            <div style="text-align:center;background:var(--bg3);border-radius:6px;padding:5px"><div style="font-size:13px;font-weight:600;color:var(--green)">${p.efficacy}%</div><div style="font-size:9px;color:var(--txt3)">Efficacy</div></div>
+            <div style="text-align:center;background:var(--bg3);border-radius:6px;padding:5px"><div style="font-size:13px;font-weight:600;color:var(--cyan)">$${p.total_cost}/mo</div><div style="font-size:9px;color:var(--txt3)">Cost</div></div>
+            <div style="text-align:center;background:var(--bg3);border-radius:6px;padding:5px"><div style="font-size:13px;font-weight:600;color:var(--amber)">${p.side_effect_risk}%</div><div style="font-size:9px;color:var(--txt3)">Side Effects</div></div>
+          </div>
+        </div>
+      </div>`,
+        )
+        .join("")}
+    </div>
+  </div>
+
+  <!-- Drug Interactions -->
+  <div class="card fade-in">
+    <div class="card-header"><div class="card-title"><div class="card-icon ci-r"><svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>Drug Interaction Checker</div></div>
+    <div style="display:flex;flex-direction:column;gap:4px">
+      ${r.drug_interactions
+        .map(
+          (di) => `<div class="di-item ${di.level}">
+        <svg class="di-icon" viewBox="0 0 24 24">${di.level === "safe" ? '<circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/>' : di.level === "danger" ? '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>' : '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/>'}</svg>
+        <span><strong>${di.drugs.join(" + ")}:</strong> ${di.message}</span>
+      </div>`,
+        )
+        .join("")}
+    </div>
+  </div>`;
+
+        // NN viz
+        buildNNviz();
+
+        // Prob chart
+        const dx = r.differential.slice(0, 8);
+        setTimeout(() => {
+          probChart = new Chart(document.getElementById("prob-chart"), {
+            type: "bar",
+            data: {
+              labels: dx.map((d) =>
+                d.name.length > 15 ? d.name.slice(0, 14) + "…" : d.name,
+              ),
+              datasets: [
+                {
+                  data: dx.map((d) => d.probability),
+                  backgroundColor: COLS,
+                  borderRadius: 5,
+                  borderSkipped: false,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: "#3a4a62", font: { size: 8 } },
+                },
+                y: {
+                  beginAtZero: true,
+                  max: 100,
+                  grid: { color: "rgba(255,255,255,.04)" },
+                  ticks: {
+                    color: "#3a4a62",
+                    font: { size: 8 },
+                    callback: (v) => v + "%",
+                  },
+                },
+              },
+            },
+          });
+        }, 50);
+      }
+
+      function buildNNviz() {
+        const el = document.getElementById("nn-vis");
+        if (!el) return;
+        const layers = [
+          {
+            n: 7,
+            lit: Math.min(selSyms.size + 1, 7),
+            c: "var(--cyan)",
+            lbl: "Input\n(117)",
+          },
+          { n: 6, lit: 5, c: "var(--violet)", lbl: "H1\n(256)" },
+          { n: 5, lit: 4, c: "var(--violet)", lbl: "H2\n(128)" },
+          { n: 4, lit: 3, c: "var(--violet)", lbl: "H3\n(64)" },
+          { n: 3, lit: 2, c: "var(--green)", lbl: "Out\n(41)" },
+        ];
+        let h = '<div style="display:flex;align-items:center;gap:4px">';
+        layers.forEach((lay, li) => {
+          h += `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:36px"><div style="font-size:7px;color:var(--txt3);font-family:var(--mono);text-align:center;white-space:pre;margin-bottom:3px">${lay.lbl}</div>`;
+          for (let i = 0; i < lay.n; i++)
+            h += `<div style="width:12px;height:12px;border-radius:50%;border:1.5px solid ${i < lay.lit ? lay.c : "var(--s4)"};background:${i < lay.lit ? lay.c : "transparent"}"></div>`;
+          h += "</div>";
+          if (li < layers.length - 1) {
+            h += `<div style="flex:1;display:flex;align-items:center;justify-content:center"><svg width="100%" height="58" style="overflow:visible">${Array.from(
+              { length: Math.min(lay.n, 5) },
+            )
+              .map((_, a) =>
+                Array.from({ length: Math.min(layers[li + 1].n, 5) })
+                  .map((_, b) => {
+                    const y1 = (a + 0.5) * 10,
+                      y2 = (b + 0.5) * 10,
+                      on = a < lay.lit && b < layers[li + 1].lit;
+                    return `<line x1="0" y1="${y1}" x2="20" y2="${y2}" stroke="${on ? "rgba(0,212,240,0.4)" : "rgba(255,255,255,0.04)"}" stroke-width="${on ? 1 : 0.4}"/>`;
+                  })
+                  .join(""),
+              )
+              .join("")}</svg></div>`;
+          }
+        });
+        el.innerHTML = h + "</div>";
+      }
+
+      init().catch((e) => showToast(e.message, "error"));
+    </script>
+  </body>
+</html>
